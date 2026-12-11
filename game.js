@@ -1,0 +1,13 @@
+'use strict';
+const N=15, dirs=[[1,0],[0,1],[1,1],[1,-1]], $=id=>document.getElementById(id);
+const canvas=$('board'),ctx=canvas.getContext('2d'),pad=30,step=540/14;
+let board,turn,mode,ended,last,timer;
+function inside(r,c){return r>=0&&c>=0&&r<N&&c<N;}
+function win(r,c,p){return dirs.some(([dr,dc])=>{let n=1;for(const s of [-1,1]){let a=r+s*dr,b=c+s*dc;while(inside(a,b)&&board[a][b]===p){n++;a+=s*dr;b+=s*dc;}}return n>=5;});}
+function draw(){ctx.clearRect(0,0,600,600);ctx.strokeStyle='#705538';ctx.lineWidth=1.4;for(let i=0;i<N;i++){let x=pad+i*step;ctx.beginPath();ctx.moveTo(x,pad);ctx.lineTo(x,600-pad);ctx.moveTo(pad,x);ctx.lineTo(600-pad,x);ctx.stroke();}ctx.fillStyle='#705538';for(const [r,c] of [[3,3],[3,11],[7,7],[11,3],[11,11]]){ctx.beginPath();ctx.arc(pad+c*step,pad+r*step,3,0,Math.PI*2);ctx.fill();}for(let r=0;r<N;r++)for(let c=0;c<N;c++){if(!board[r][c])continue;ctx.beginPath();ctx.arc(pad+c*step,pad+r*step,step*.44,0,Math.PI*2);ctx.fillStyle=board[r][c]===1?'#151a20':'#faf5e9';ctx.fill();ctx.strokeStyle='#756b5d';ctx.stroke();}if(last){ctx.beginPath();ctx.arc(pad+last[1]*step,pad+last[0]*step,4,0,Math.PI*2);ctx.fillStyle='#d86b42';ctx.fill();}}
+function reset(){clearTimeout(timer);board=Array.from({length:N},()=>Array(N).fill(0));turn=1;ended=false;last=null;draw();$('status').textContent='輪到黑棋';}
+function start(m){mode=m;$('menu').hidden=true;$('game').hidden=false;reset();}
+function place(r,c){if(ended||!inside(r,c)||board[r][c])return;let p=turn;board[r][c]=p;last=[r,c];draw();if(win(r,c,p)){ended=true;$('status').textContent=(p===1?'黑棋':mode==='ai'?'AI 白棋':'白棋')+'獲勝！';return;}if(board.every(row=>row.every(Boolean))){ended=true;$('status').textContent='和局';return;}turn=3-p;$('status').textContent=turn===1?'輪到黑棋':mode==='ai'?'AI 思考中…':'輪到白棋';if(mode==='ai'&&turn===2)timer=setTimeout(ai,220);}
+function ai(){if(ended||mode!=='ai'||turn!==2)return;let empty=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(!board[r][c])empty.push([r,c]);for(const p of [2,1])for(const [r,c] of empty){if(win(r,c,p)){place(r,c);return;}}let nearby=empty.filter(([r,c])=>board.some((row,i)=>Math.abs(i-r)<=2&&row.some((v,j)=>v&&Math.abs(j-c)<=2)));let options=nearby.length?nearby:empty;if(options.length)place(...options[Math.floor(Math.random()*options.length)]);}
+canvas.addEventListener('click',e=>{if(ended||(mode==='ai'&&turn===2))return;let b=canvas.getBoundingClientRect();let x=(e.clientX-b.left)*600/b.width,y=(e.clientY-b.top)*600/b.height;place(Math.round((y-pad)/step),Math.round((x-pad)/step));});
+$('solo').onclick=()=>start('ai');$('dual').onclick=()=>start('dual');$('restart').onclick=reset;$('back').onclick=()=>{clearTimeout(timer);ended=true;$('game').hidden=true;$('menu').hidden=false;};
