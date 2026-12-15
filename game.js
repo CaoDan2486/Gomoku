@@ -1,10 +1,11 @@
 'use strict';
 const N=15, dirs=[[1,0],[0,1],[1,1],[1,-1]], $=id=>document.getElementById(id);
 const canvas=$('board'),ctx=canvas.getContext('2d'),pad=30,step=540/14;
-let board,turn,mode,ended,last,timer,clockTimer,deadline,history=[],aiColor=2,limit=0;
+let board,turn,mode,ended,last,timer,clockTimer,deadline,history=[],aiColor=2,limit=0,winningLine=null,animationStart=0,animationFrame=0;
 function inside(r,c){return r>=0&&c>=0&&r<N&&c<N;}
 function win(r,c,p){return dirs.some(([dr,dc])=>{let n=1;for(const s of [-1,1]){let a=r+s*dr,b=c+s*dc;while(inside(a,b)&&board[a][b]===p){n++;a+=s*dr;b+=s*dc;}}return n>=5;});}
-function draw(){const width=canvas.getBoundingClientRect().width;if(!width||!board)return;const size=Math.max(1,Math.round(width*(window.devicePixelRatio||1)));if(canvas.width!==size||canvas.height!==size){canvas.width=size;canvas.height=size;}ctx.setTransform(size/600,0,0,size/600,0,0);ctx.clearRect(0,0,600,600);const dark=settings.theme==='dark';ctx.strokeStyle=dark?'#d7b681':'#705538';ctx.lineWidth=1.4;for(let i=0;i<N;i++){let x=pad+i*step;ctx.beginPath();ctx.moveTo(x,pad);ctx.lineTo(x,600-pad);ctx.moveTo(pad,x);ctx.lineTo(600-pad,x);ctx.stroke();}ctx.fillStyle=dark?'#d7b681':'#705538';for(const [r,c] of [[3,3],[3,11],[7,7],[11,3],[11,11]]){ctx.beginPath();ctx.arc(pad+c*step,pad+r*step,3,0,Math.PI*2);ctx.fill();}for(let r=0;r<N;r++)for(let c=0;c<N;c++){if(!board[r][c])continue;ctx.beginPath();ctx.arc(pad+c*step,pad+r*step,step*.44,0,Math.PI*2);ctx.fillStyle=board[r][c]===1?'#151a20':'#faf5e9';ctx.fill();ctx.strokeStyle=dark?(board[r][c]===1?'#8798aa':'#d7b681'):'#756b5d';ctx.lineWidth=dark?2:1.4;ctx.stroke();}if(last){ctx.beginPath();ctx.arc(pad+last[1]*step,pad+last[0]*step,4,0,Math.PI*2);ctx.fillStyle='#d86b42';ctx.fill();}}
+function findWinningLine(r,c,p){for(const [dr,dc] of dirs){let a=r,b=c,x=r,y=c;while(inside(a-dr,b-dc)&&board[a-dr][b-dc]===p){a-=dr;b-=dc;}while(inside(x+dr,y+dc)&&board[x+dr][y+dc]===p){x+=dr;y+=dc;}if(Math.max(Math.abs(x-a),Math.abs(y-b))+1>=5)return [[a,b],[x,y]];}return null;}
+function draw(){cancelAnimationFrame(animationFrame);const width=canvas.getBoundingClientRect().width;if(!width||!board)return;const size=Math.max(1,Math.round(width*(window.devicePixelRatio||1)));if(canvas.width!==size||canvas.height!==size){canvas.width=size;canvas.height=size;}ctx.setTransform(size/600,0,0,size/600,0,0);ctx.clearRect(0,0,600,600);const dark=settings.theme==='dark';ctx.strokeStyle=dark?'#d7b681':'#705538';ctx.lineWidth=1.4;for(let i=0;i<N;i++){let x=pad+i*step;ctx.beginPath();ctx.moveTo(x,pad);ctx.lineTo(x,600-pad);ctx.moveTo(pad,x);ctx.lineTo(600-pad,x);ctx.stroke();}ctx.fillStyle=dark?'#d7b681':'#705538';for(const [r,c] of [[3,3],[3,11],[7,7],[11,3],[11,11]]){ctx.beginPath();ctx.arc(pad+c*step,pad+r*step,3,0,Math.PI*2);ctx.fill();}for(let r=0;r<N;r++)for(let c=0;c<N;c++){if(!board[r][c])continue;ctx.beginPath();const fresh=last&&r===last[0]&&c===last[1]&&animationStart;const progress=fresh?Math.min(1,(performance.now()-animationStart)/150):1;ctx.arc(pad+c*step,pad+r*step,step*.44*(.65+.35*Math.max(0,progress)),0,Math.PI*2);ctx.fillStyle=board[r][c]===1?'#151a20':'#faf5e9';ctx.fill();ctx.strokeStyle=dark?(board[r][c]===1?'#8798aa':'#d7b681'):'#756b5d';ctx.lineWidth=dark?2:1.4;ctx.stroke();}if(last){ctx.beginPath();ctx.arc(pad+last[1]*step,pad+last[0]*step,4,0,Math.PI*2);ctx.fillStyle='#d86b42';ctx.fill();}if(winningLine){const [[a,b],[r,c]]=winningLine;ctx.beginPath();ctx.moveTo(pad+b*step,pad+a*step);ctx.lineTo(pad+c*step,pad+r*step);ctx.strokeStyle='#e35b43';ctx.lineWidth=5;ctx.lineCap='round';ctx.stroke();ctx.lineCap='butt';}if(animationStart&&performance.now()-animationStart<150)animationFrame=requestAnimationFrame(draw);}
 
 // 設定與回合管理
 const defaults={theme:'classic',scale:'medium',first:'1',player:'1',time:'0',custom:30};
@@ -30,15 +31,15 @@ function beginTurn(){
  if(limit){deadline=Date.now()+limit*1000;$('clock').textContent='剩餘 '+limit+' 秒';clockTimer=setInterval(()=>{let left=Math.max(0,Math.ceil((deadline-Date.now())/1000));$('clock').textContent='剩餘 '+left+' 秒';if(!left){stopTimers();randomMove();}},100);}
  if(isAI())timer=setTimeout(ai,220);
 }
-function reset(){stopTimers();board=Array.from({length:N},()=>Array(N).fill(0));history=[];turn=Number(settings.first);ended=false;last=null;draw();beginTurn();}
+function reset(){closeResult();winningLine=null;animationStart=0;stopTimers();board=Array.from({length:N},()=>Array(N).fill(0));history=[];turn=Number(settings.first);ended=false;last=null;draw();beginTurn();}
 function start(m){mode=m;aiColor=3-Number(settings.player);limit=settings.time==='custom'?settings.custom:Number(settings.time);$('mode-label').textContent=m==='ai'?'AI 對戰 · '+({'easy':'簡單','normal':'普通','hard':'困難'}[$('difficulty').value])+' · 你執'+colorName(3-aiColor):'本機雙人對戰';screen('game');reset();}
-function place(r,c){if(ended||!inside(r,c)||board[r][c])return;stopTimers();let p=turn;board[r][c]=p;history.push({r,c,p});last=[r,c];draw();if(win(r,c,p)){ended=true;$('clock').hidden=true;$('status').textContent=(mode==='ai'&&p===aiColor?'AI ':'')+colorName(p)+'獲勝！';return;}if(board.every(row=>row.every(Boolean))){ended=true;$('clock').hidden=true;$('status').textContent='和局';return;}turn=3-p;beginTurn();}
+function place(r,c){if(ended||!inside(r,c)||board[r][c])return;stopTimers();let p=turn;board[r][c]=p;history.push({r,c,p});last=[r,c];animationStart=matchMedia('(prefers-reduced-motion: reduce)').matches?0:performance.now();draw();if(win(r,c,p)){winningLine=findWinningLine(r,c,p);draw();ended=true;$('clock').hidden=true;$('status').textContent=(mode==='ai'&&p===aiColor?'AI ':'')+colorName(p)+'獲勝！';showResult($('status').textContent);return;}if(board.every(row=>row.every(Boolean))){ended=true;$('clock').hidden=true;$('status').textContent='和局';showResult('和局');return;}turn=3-p;beginTurn();}
 function undo(){
  if(!history.length)return;
  if(mode==='ai'&&!history.some(m=>m.p!==aiColor))return;
  stopTimers();let m=history.pop();board[m.r][m.c]=0;turn=m.p;
  if(mode==='ai'&&turn===aiColor&&history.length){m=history.pop();board[m.r][m.c]=0;turn=m.p;}
- ended=false;last=history.length?[history.at(-1).r,history.at(-1).c]:null;draw();beginTurn();
+ closeResult();winningLine=null;animationStart=0;ended=false;last=history.length?[history.at(-1).r,history.at(-1).c]:null;draw();beginTurn();
 }
 // 棋型評分：連續棋子數及兩端空位。
 function score(r,c,p){
@@ -106,3 +107,8 @@ canvas.addEventListener('click',e=>{if(ended||isAI())return;let b=canvas.getBoun
 $('solo').onclick=()=>start('ai');$('dual').onclick=()=>start('dual');$('restart').onclick=reset;$('back').onclick=()=>{stopTimers();ended=true;screen('menu');};
 $('undo').onclick=undo;$('settings-open').onclick=()=>{applySettings();screen('settings');};$('settings-back').onclick=()=>{saveSettings();screen('menu');};for(const id of ['board-theme','scale','first','player','time-limit','custom-time'])$(id).addEventListener('change',saveSettings);applySettings();
 if(typeof ResizeObserver!=='undefined'){new ResizeObserver(()=>{if(board&&!$('game').hidden)draw();}).observe(canvas);}else{window.addEventListener('resize',()=>{if(board&&!$('game').hidden)draw();});}
+
+function closeResult(){if($('result-dialog').open)$('result-dialog').close();}
+function showResult(title){$('result-title').textContent=title;$('result-detail').textContent='本局共 '+history.length+' 手';if(!$('result-dialog').open)$('result-dialog').showModal();}
+$('result-view').onclick=closeResult;$('result-restart').onclick=reset;$('result-home').onclick=()=>{closeResult();$('back').click();};
+if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{$('offline-status').textContent='離線資源已就緒';}).catch(()=>{$('offline-status').textContent='離線功能尚未就緒';});}
